@@ -2,7 +2,7 @@
 
 A single URP Lit–based shader that bends trees and other tall vegetation using Unity's built-in **Wind Zone** component. No custom wind system, no extra setup per tree: add one component to your Wind Zone, assign the material, done.
 
-> **Version:** 1.0.0  
+> **Version:** 1.0.3  
 > **Publisher:** [SkelletonByte]  
 > **Support:** [(https://www.patreon.com/cw/SkelletonByte)]
 
