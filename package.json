@@ -1,7 +1,7 @@
 {
 	"name": "com.skelletonbyte.treewindlit",
 	"displayName":"TreeWindLit",
-	"version": "1.0.0",
+	"version": "1.0.3",
 	"unity": "6000.3",
 	"unityRelease": "8f1",
 	"description": "A single URP Lit–based shader that bends trees and other tall vegetation using Unity's built-in **Wind Zone** component. No custom wind system, no extra setup per tree: add one component to your Wind Zone, assign the material, done.",

@@ -1,4 +1,4 @@
-Shader "Tree Wind Lit/URP Lit Wind"
+Shader "Wind Lit/URP Tree Lit Wind"
 {
     Properties
     {
