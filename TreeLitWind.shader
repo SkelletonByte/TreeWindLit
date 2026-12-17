@@ -4,12 +4,11 @@ Shader "Wind Lit/URP Tree Lit Wind"
     {
         // ---------------- Wind ----------------
         [Header(Wind)]
-        _WindLean("Wind Lean (fraction of tree height)", Range(0.0, 0.1)) = 0.02
+        _BendAngle("Bend Angle (degrees at Wind Main = 1)", Range(0.0, 45.0)) = 3.0
+        _RigidHeight("Rigid Base Height (meters, at scale 1)", Range(0.0, 5.0)) = 1.0
+        _BendPower("Bend Curve Power (higher = softer entry into the bend)", Range(1.0, 3.0)) = 2.0
         _TreeHeight("Tree Height (meters, at scale 1)", Float) = 9.2
         _HeightOffset("Height Offset (meters, at scale 1)", Float) = -0.2
-        _MaxLean("Max Lean (fraction of tree height)", Range(0.02, 0.5)) = 0.2
-        _BendStart("Rigid Trunk Part (0-1)", Range(0.0, 0.7)) = 0.3
-        _BendPower("Bend Curve Power", Range(1.0, 4.0)) = 2.5
         _WindSpeed("Wind Speed", Range(0.1, 3.0)) = 0.7
 
         // ---------------- URP Lit ----------------
@@ -104,14 +103,18 @@ Shader "Wind Lit/URP Tree Lit Wind"
         float4 _GlobalWindZonePos;   // xyz: zone position, w: radius (<= 0 means Directional mode)
 
         // Per-material values (not in UnityPerMaterial => this material is not SRP Batcher compatible)
-        float _WindLean;
+        float _BendAngle;
+        float _RigidHeight;
+        float _BendPower;
         float _TreeHeight;
         float _HeightOffset;
-        float _MaxLean;
-        float _BendStart;
-        float _BendPower;
         float _WindSpeed;
 
+        // The trunk is bent along a smooth arc: the bend angle grows with height
+        // (angle(s) = Theta * s^BendPower, s = 0..1 from the base to the top), the centerline is
+        // integrated from that angle and the vertices are rotated with it. There is no rigid
+        // zone, no clamp and no saturation: the length of the tree is preserved at any wind
+        // strength, from a light breeze to a tornado.
         float3 ApplyWind(float3 positionOS)
         {
             float windMain       = _GlobalWindParams.w;
@@ -120,7 +123,7 @@ Shader "Wind Lit/URP Tree Lit Wind"
             float pulseFrequency = _GlobalWindParams.z;
 
             // Early out when there is no wind
-            if (windMain * _WindLean <= 0.00001)
+            if (windMain * _BendAngle <= 0.00001)
                 return positionOS;
 
             // Tree origin in world space: all vertices of a tree get the same phase
@@ -139,56 +142,74 @@ Shader "Wind Lit/URP Tree Lit Wind"
             dirWS.y = 0.0;
             dirWS = normalize(dirWS + float3(0.0001, 0.0, 0.0001));
 
-            // Height-based bending mask (roots stay still, the top moves most)
-            // Computed in WORLD space relative to the tree origin, so it does not depend on
-            // which mesh axis is "up" (FBX with Bake Axis Conversion off keeps Z-up in the mesh).
+            // Position relative to the tree origin, in world space (independent of mesh axes)
             float3 positionWS = TransformObjectToWorld(positionOS);
+            float3 rel = positionWS - originWS;
             float objectScale = length(float3(UNITY_MATRIX_M._m00, UNITY_MATRIX_M._m10, UNITY_MATRIX_M._m20));
-            float heightWS = (positionWS.y - originWS.y) / max(objectScale, 0.0001);
-            float heightMask = saturate((heightWS - _HeightOffset) / max(_TreeHeight, 0.001));
+            float baseY = (_HeightOffset + _RigidHeight) * objectScale; // the part below this height is rigid
+            float treeL = max(_TreeHeight - _RigidHeight, 0.001) * objectScale; // length of the bending part
 
-            // Smooth bottom-to-top bend: the lower part is rigid, then the bend grows gradually
-            float h = saturate((heightMask - _BendStart) / max(1.0 - _BendStart, 0.001));
-            float bendMask = pow(h, _BendPower);
-            bendMask = bendMask * bendMask * (3.0 - 2.0 * bendMask); // smoothstep: no sudden start
+            float u   = rel.y - baseY;               // height above the base
+            float v   = min(u, 0.0);                 // rigid base: moves with nothing
+            float s   = saturate(max(u, 0.0) / treeL); // 0 at the end of the rigid base, 1 at the top
+            float ext = max(u - treeL, 0.0);         // anything above the top continues straight
 
-            // Phase differs between trees
+            // ---- time animation (continuous, never settles) ----
             float phase = dot(originWS.xz, dirWS.xz) * 0.35;
             float t = _Time.y * _WindSpeed;
 
-            // Slow sway around a mean lean (wind pushes the tree, it does not swing symmetrically)
-            float mainWave      = sin(t * 1.2 + phase) * 0.5 + 0.5;
-            float secondaryWave = sin(t * 2.1 + phase * 1.7);
+            float sway = 0.55 * sin(t * 1.20 + phase)
+                       + 0.30 * sin(t * 1.93 + phase * 1.3 + 1.7)
+                       + 0.15 * sin(t * 3.10 + phase * 2.1 + 4.2);
+            float lean = 0.65 + 0.35 * sway;
 
-            // Gusts (WindZone pulse magnitude / frequency)
             float gustSpeed = 0.65 + pulseFrequency * 6.2831853;
-            float gust = 1.0 + pulseMagnitude * sin(t * gustSpeed + phase * 0.4);
+            float gust = max(1.0 + pulseMagnitude * sin(t * gustSpeed + phase * 0.4), 0.35);
 
-            float variation = mainWave + secondaryWave * turbulence * 0.15;
+            float variation = lean
+                            + sin(t * 2.1 + phase * 1.7) * (0.08 + turbulence * 0.15)
+                            + sin(t * 2.8 + phase * 2.5) * 0.04;
 
-            // Amplitude is a fraction of the tree height (world units), so it can not blow up
-            float treeHeightWS = max(_TreeHeight, 0.001) * objectScale;
-            float strength = windMain * _WindLean * zoneFalloff * treeHeightWS;
-            float movement = variation * strength * gust * bendMask;
+            // ---- bend angle at the top, along the wind and across it ----
+            float baseAngle = radians(_BendAngle) * windMain * zoneFalloff * gust;
+            float alongA = baseAngle * variation;
+            float sideA  = baseAngle * 0.35 * cos(t * 1.20 + phase + 1.0); // top travels along an ellipse
 
-            // Small additional crown flutter, only at the very top
-            float crownWave = sin(t * 2.8 + phase * 2.5);
-            movement += crownWave * strength * 0.06 * bendMask * bendMask;
+            float3 sideDirWS = float3(-dirWS.z, 0.0, dirWS.x);
+            float3 bendVec = dirWS * alongA + sideDirWS * sideA;
+            float theta = length(bendVec);
+            float3 bdir = bendVec / max(theta, 0.00001);
 
-            // Soft limit (tanh): the closer to the maximum, the slower it grows,
-            // but the motion never freezes the way a hard clamp would.
-            float maxLean = max(_MaxLean, 0.001) * treeHeightWS;
-            movement = maxLean * tanh(movement / maxLean);
+            // ---- centerline of the trunk from the bend angle (numerical integration) ----
+            float cx = 0.0;
+            float cy = 0.0;
+            [unroll]
+            for (int i = 0; i < 6; i++)
+            {
+                float si = s * (i + 0.5) / 6.0;
+                float sn, cs;
+                sincos(theta * pow(si, _BendPower), sn, cs);
+                cx += sn;
+                cy += cs;
+            }
+            float stepL = s * treeL / 6.0;
+            cx *= stepL;
+            cy *= stepL;
 
-            // Keep the tree length: when it bends sideways, the top comes down a little
-            float arm = max((heightWS - _HeightOffset) * objectScale, 0.25 * treeHeightWS);
-            float drop = (movement * movement) / (2.0 * arm);
+            // ---- rotate the vertex offset (branches, needles) with the trunk ----
+            float sphi, cphi;
+            sincos(theta * pow(s, _BendPower), sphi, cphi);
 
-            // Offset in world units -> object space (correct for scaled objects)
-            float3 offsetWS = dirWS * movement + float3(0.0, -drop, 0.0);
-            float3 offsetOS = TransformWorldToObjectDir(offsetWS, false);
+            float3 rh = float3(rel.x, 0.0, rel.z);   // horizontal distance from the trunk axis
+            float a = dot(rh, bdir);
+            float3 perp = rh - a * bdir;
 
-            return positionOS + offsetOS;
+            float3 newRel = perp
+                          + bdir * (cx + a * cphi + ext * sphi)
+                          + float3(0.0, baseY + v + cy - a * sphi + ext * cphi, 0.0);
+
+            float3 deltaWS = newRel - rel;
+            return positionOS + TransformWorldToObjectDir(deltaWS, false);
         }
         ENDHLSL
 
