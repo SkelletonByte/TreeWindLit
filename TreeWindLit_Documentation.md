@@ -39,7 +39,6 @@ A single URP Lit–based shader that bends trees and other tall vegetation using
 |---|---|
 | Render pipeline | Universal Render Pipeline (URP) |
 | Unity version | Unity 6.3 LTS or newer |
-| URP version | last |
 | Tested platforms | Windows, Android, Linux |
 
 > The shader reuses the pass code of the installed URP package. Always test your project's Unity/URP version before relying on it in production.
