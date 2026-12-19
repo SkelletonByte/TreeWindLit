@@ -19,9 +19,6 @@ A single URP Lit–based shader that bends trees and other tall vegetation using
 7. [Performance notes](#7-performance-notes)
 8. [Limitations](#8-limitations)
 9. [Troubleshooting / FAQ](#9-troubleshooting--faq)
-10. [Package contents](#10-package-contents)
-11. [Third-party notices](#11-third-party-notices)
-12. [Changelog](#12-changelog)
 
 ---
 
@@ -41,9 +38,9 @@ A single URP Lit–based shader that bends trees and other tall vegetation using
 | | |
 |---|---|
 | Render pipeline | Universal Render Pipeline (URP) |
-| Unity version | [fill in: minimum tested version] or newer |
-| URP version | [fill in: tested versions] |
-| Tested platforms | [fill in: for example Windows, macOS, Android, iOS] |
+| Unity version | Unity 6.3 LTS or newer |
+| URP version | last |
+| Tested platforms | Windows, Android, Linux |
 
 > The shader reuses the pass code of the installed URP package. Always test your project's Unity/URP version before relying on it in production.
 
@@ -165,29 +162,3 @@ Recommendations:
 
 **Shadows do not move with the tree.**
 - Make sure **Cast Shadows** is enabled on the renderer and that the material uses this shader (the shadow pass contains the same wind).
-
-## 10. Package contents
-
-```
-Tree Wind Lit/
-├─ Documentation/        This documentation
-├─ Editor/               Material inspector
-├─ Scripts/              Wind Zone To Shader component
-├─ Shaders/              URP Lit Wind shader
-└─ Demo/                 Demo scene, materials and sample trees
-```
-
-*(Adjust this list to match your final package.)*
-
-## 11. Third-party notices
-
-[List any third-party models, textures, fonts or code and their licenses here. If there are none, write: "This package contains no third-party components."]
-
-## 12. Changelog
-
-**1.0.0**
-- Initial release.
-
----
-
-*Support: [your email / website]. When you contact support, please include your Unity version, URP version, and a short description or screenshot of the problem.*
